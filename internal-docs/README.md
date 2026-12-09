@@ -7,7 +7,7 @@
 | Key | Value |
 |-----|-------|
 | **Plugin Name** | Import / Export Customizer Settings |
-| **Version** | 1.1.0 |
+| **Version** | 1.1.1 |
 | **Text Domain** | astra-import-export |
 | **Main File** | `astra-import-export.php` |
 | **PHP Files** | 8 |

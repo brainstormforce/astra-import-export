@@ -3,9 +3,9 @@ Contributors: brainstormforce
 Donate link: https://www.brainstormforce.com/payment/
 Requires at least: 4.4
 Tags: astra addons export, import, settings, customizer settings, theme settings, theme options
-Stable tag: 1.1.0
+Stable tag: 1.1.1
 Requires PHP: 5.4
-Tested up to: 7.1
+Tested up to: 7.2
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -43,6 +43,12 @@ No! This plugin will only work with the Astra theme.
 Yes! Astra Pro settings that are available with customizer can be imported/exported with this plugin.
 
 == Changelog ==
+
+= 1.1.1 =
+- Improvement: Compatibility with WordPress 7.2.
+- Improvement: A confirmation message is now shown after a successful import.
+- Fix: Importing a damaged or invalid file removed the existing customizer settings. The file is now checked first and an error is shown instead.
+- Security: An import file can now only update the Astra settings that the plugin exports.
 
 = 1.1.0 = 
 - New: Capability to import-export Astra header & footer customizer layouts separately.

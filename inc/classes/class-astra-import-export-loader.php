@@ -97,6 +97,7 @@ if ( ! class_exists( 'Astra_Import_Export_Loader' ) ) {
 					'astra_import_nonce'     => wp_create_nonce( 'astra_import_nonce' ),
 					'astra_export_nonce'     => wp_create_nonce( 'astra_export_nonce' ),
 					'header_footer_layout_caps' => ( defined( 'ASTRA_THEME_VERSION' ) && version_compare( ASTRA_THEME_VERSION, '4.5.2', '>=' ) ) ? true : false,
+					'import_status'          => self::get_import_status(),
 				) ) );
 
 				wp_enqueue_style( 'astra-import-export-css', ASTRA_IMPORT_EXPORT_URI . 'inc/assets/css/modern-admin-style.css', array(), ASTRA_IMPORT_EXPORT_VER );
@@ -156,20 +157,36 @@ if ( ! class_exists( 'Astra_Import_Export_Loader' ) ) {
 		 * @since 1.0.0
 		 */
 		public function astra_admin_errors() {
-			// Verify correct source for the $_GET data.
-			if ( ! isset( $_GET['_wpnonce'] ) || ! wp_verify_nonce( $_GET['_wpnonce'], 'astra-import-complete' ) ) {
+			$status = self::get_import_status();
+
+			if ( '' === $status ) {
 				return;
 			}
 
-			if ( ! isset( $_GET['status'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-				return;
-			}
-
-			if ( 'imported' === $_GET['status'] ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			if ( 'imported' === $status ) {
 				add_settings_error( 'astra-notices', 'imported', esc_html__( 'Import successful.', 'astra-import-export' ), 'updated' );
+			} else {
+				add_settings_error( 'astra-notices', 'invalid', esc_html__( 'Import failed. The file is not a valid settings export, so your current settings were not changed.', 'astra-import-export' ), 'error' );
 			}
 
 			settings_errors( 'astra-notices' );
+		}
+
+		/**
+		 * Result of the import that redirected to the current page.
+		 *
+		 * @since 1.1.1
+		 * @return string `imported`, `invalid`, or an empty string when this page load does not follow an import.
+		 */
+		public static function get_import_status() {
+			// Verify correct source for the $_GET data.
+			if ( ! isset( $_GET['_wpnonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['_wpnonce'] ) ), 'astra-import-complete' ) ) {
+				return '';
+			}
+
+			$status = isset( $_GET['status'] ) ? sanitize_key( wp_unslash( $_GET['status'] ) ) : '';
+
+			return in_array( $status, array( 'imported', 'invalid' ), true ) ? $status : '';
 		}
 
 		/**
@@ -225,12 +242,7 @@ if ( ! class_exists( 'Astra_Import_Export_Loader' ) ) {
 			$file_contants = $wp_filesystem->get_contents( $import_file );
 			$settings      = json_decode( $file_contants, 1 );
 
-			// Astra addons activation.
-			if ( class_exists( 'Astra_Admin_Helper' ) && isset( $settings['astra-addons'] ) ) {
-				Astra_Admin_Helper::update_admin_settings_option( '_astra_ext_enabled_extensions', $settings['astra-addons'] );
-			}
-
-			$page_slug = self::$home_slug;
+			$page_slug       = self::$home_slug;
 			$redirection_url = admin_url( 'themes.php' );
 
 			if ( is_callable( 'Astra_Admin_Settings::get_theme_page_slug' ) ) {
@@ -241,7 +253,26 @@ if ( ! class_exists( 'Astra_Import_Export_Loader' ) ) {
 				$redirection_url = admin_url( 'admin.php' );
 			}
 
-			if ( ( 'header' === $process_type || 'footer' === $process_type ) && isset( $settings['customizer-settings']['astra-settings'] ) ) {
+			$is_partial_import = ( 'header' === $process_type || 'footer' === $process_type );
+
+			// Stop before changing anything if the file is not a settings export.
+			// Every export, full or header/footer only, carries the Astra settings array.
+			$is_valid = is_array( $settings )
+				&& isset( $settings['customizer-settings'] )
+				&& is_array( $settings['customizer-settings'] )
+				&& isset( $settings['customizer-settings']['astra-settings'] )
+				&& is_array( $settings['customizer-settings']['astra-settings'] );
+
+			if ( ! $is_valid ) {
+				self::redirect_after_import( $redirection_url, $page_slug, 'invalid' );
+			}
+
+			// Astra addons activation.
+			if ( class_exists( 'Astra_Admin_Helper' ) && isset( $settings['astra-addons'] ) && is_array( $settings['astra-addons'] ) ) {
+				Astra_Admin_Helper::update_admin_settings_option( '_astra_ext_enabled_extensions', $settings['astra-addons'] );
+			}
+
+			if ( $is_partial_import ) {
 				$astra_settings = Astra_Theme_Options::get_options();
 				$astra_settings = array_merge( $astra_settings, $settings['customizer-settings']['astra-settings'] );
 
@@ -250,25 +281,68 @@ if ( ! class_exists( 'Astra_Import_Export_Loader' ) ) {
 				// Delete existing dynamic CSS cache.
 				delete_option( 'astra-settings' );
 
-				if ( ! empty( $settings['customizer-settings'] ) ) {
-					foreach ( $settings['customizer-settings'] as $option => $value ) {
+				$allowed_options = self::get_importable_options();
+
+				foreach ( $settings['customizer-settings'] as $option => $value ) {
+					if ( in_array( $option, $allowed_options, true ) ) {
 						update_option( $option, $value );
 					}
 				}
 			}
 
-			wp_safe_redirect(
-				wp_nonce_url(
-					add_query_arg(
-						array(
-							'page'   => $page_slug,
-							'status' => 'imported',
-						),
-						$redirection_url
-					),
-					'astra-import-complete'
-				)
+			self::redirect_after_import( $redirection_url, $page_slug, 'imported' );
+		}
+
+		/**
+		 * Options an import file is allowed to write.
+		 *
+		 * These are the options the export adds under `customizer-settings`.
+		 *
+		 * @since 1.1.1
+		 * @return array Option names.
+		 */
+		public static function get_importable_options() {
+			$options = array(
+				'astra-settings',
+				'astra-color-palettes',
+				'astra-typography-presets',
 			);
+
+			/**
+			 * Filter the options an import file is allowed to write.
+			 *
+			 * Add an option here when it is also added to the export through the `astra_export_data` filter.
+			 *
+			 * @since 1.1.1
+			 * @param array $options Option names.
+			 */
+			return (array) apply_filters( 'astra_import_export_importable_options', $options );
+		}
+
+		/**
+		 * Redirect back to the settings page with the result of the import.
+		 *
+		 * @since 1.1.1
+		 * @param string $redirection_url Admin URL to redirect to.
+		 * @param string $page_slug       Admin page slug.
+		 * @param string $status          Import status: `imported` or `invalid`.
+		 * @return void
+		 */
+		private static function redirect_after_import( $redirection_url, $page_slug, $status ) {
+			$args = array(
+				'page'     => $page_slug,
+				'status'   => $status,
+				'_wpnonce' => wp_create_nonce( 'astra-import-complete' ),
+			);
+
+			// On the Astra 4.0+ dashboard a failed import is reported in the Import section, which is on the
+			// Settings tab. A successful one is reported by the dashboard itself, from `status=imported`.
+			if ( 'invalid' === $status && is_callable( 'Astra_Menu::get_theme_page_slug' ) ) {
+				$args['path'] = 'settings';
+			}
+
+			// The nonce is added with add_query_arg() because wp_nonce_url() escapes `&`, which breaks a redirect URL.
+			wp_safe_redirect( add_query_arg( $args, $redirection_url ) );
 			exit;
 		}
 
