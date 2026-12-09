@@ -41,3 +41,16 @@ select#ast_customizer_data_type_export {
     min-width: 205px;
     width: 100%;
 }
+.ast-import-status {
+    margin-top: 0.75rem;
+    padding: 0.5rem 0.75rem;
+    border-left: 4px solid;
+    border-radius: 0.25rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+}
+.ast-import-status-error {
+    color: #991b1b;
+    background-color: #fef2f2;
+    border-color: #dc2626;
+}

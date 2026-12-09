@@ -1,9 +1,21 @@
 import { __ } from "@wordpress/i18n";
+import { useEffect, useRef } from "react";
 
 const Import = () => {
+	// Astra's dashboard hides regular admin notices. It shows its own toast for a successful import
+	// (`status=imported`), but has nothing for a failed one, so that message is shown here.
+	const importStatus = ast_import_export_admin.import_status;
+	const sectionRef = useRef( null );
+
+	useEffect( () => {
+		if ( 'invalid' === importStatus && sectionRef.current ) {
+			sectionRef.current.scrollIntoView( { block: 'center' } );
+		}
+	}, [] );
+
 	return (
 		<>
-			<section className={ `astra-child-field block px-8 py-8 justify-between border-b border-t border-solid border-slate-200` }>
+			<section ref={ sectionRef } className={ `astra-child-field block px-8 py-8 justify-between border-b border-t border-solid border-slate-200` }>
 				<div className="w-full flex items-center tablet:block">
 					<h3 className="p-0 flex-1 inline-flex justify-right text-xl leading-6 font-semibold text-slate-800">
 						{__("Import Settings", "astra-import-export")}
@@ -26,6 +38,12 @@ const Import = () => {
 				<p className="mt-2 text-sm text-slate-600 w-9/12 tablet:w-full">
 					{ __( `Import your ${astra_admin.theme_name} Customizer settings.`, 'astra-import-export' ) }
 				</p>
+
+				{ 'invalid' === importStatus && (
+					<p className="ast-import-status ast-import-status-error" role="alert">
+						{ __( 'Import failed. The file is not a valid settings export, so your current settings were not changed.', 'astra-import-export' ) }
+					</p>
+				) }
 			</section>
 		</>
 	);

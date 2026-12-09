@@ -4,7 +4,7 @@
 
 Import / Export Customizer Settings is a WordPress plugin by Brainstorm Force. Add-on for Astra to import and export customizer settings.
 
-- **Version:** 1.1.0
+- **Version:** 1.1.1
 - **Text Domain:** astra-import-export
 - **Main File:** astra-import-export.php
 - **Requires:** WordPress, PHP 5.6+
